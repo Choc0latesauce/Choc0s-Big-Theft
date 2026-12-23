@@ -24,6 +24,20 @@
 
 ---
 
+## Preview
+
+<p align="center">
+  <img src="docs/assets/launcher.png" alt="CBT Launcher" width="760"><br>
+  <em>CBT Launcher — Dedicated AMD &amp; NVIDIA editions with Display, Upscaling, Performance, Input Mode &amp; Discord Rich Presence</em>
+</p>
+
+<p align="center">
+  <img src="docs/assets/director-mode.jpg" alt="Director Mode In-Game" width="760"><br>
+  <em>Built-in Director Mode (<code>F4</code> / <code>LB + RB + Y</code>) — 6,820 live native handlers, Vehicle Spawner, real Wallet &amp; BuckMe Bank, and Stat Modifiers</em>
+</p>
+
+---
+
 ## Highlights
 
 ### 1. Dedicated CBT Launcher (`CBT-Launcher.exe`)
