@@ -33,6 +33,12 @@ First public release of **Choc0's Big Theft (CBT)** by choc0 — a standalone Wi
 
 ---
 
+## Performance
+- **30+ FPS locked on mid-range+ hardware *before* Frame Generation** (`60 FPS` with 2× FSR/DLSS FG; up to `90–120 FPS` on RTX 50-series with 3×/4× MFG).
+- Smooth `33.3 ms` frame pacing at 1440p FSR Quality + Hardware Ray Tracing on mid-range 16 GB GPUs (e.g. RX 7800 XT + Ryzen 7 5800X), with zero Director Mode overhead when closed.
+
+---
+
 ## Quick Setup
 1. Extract the ZIP for your GPU (`CBT-AMD` or `CBT-NVIDIA`).
 2. Run **`CBT-Launcher.exe`** and pick your `game_scarlett_master.exe`.

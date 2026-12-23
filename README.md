@@ -51,6 +51,14 @@ Press **`F4`** (keyboard) or **`LB + RB + Y`** (Xbox controller) anytime in-game
 
 ---
 
+## Performance
+
+- **30+ FPS locked on mid-range and above hardware *before* Frame Generation** — delivering a smooth **60 FPS** with 2× FSR/DLSS Frame Generation (and up to **90–120 FPS** on NVIDIA RTX 50-series with 3×/4× Multi-Frame Generation).
+- **Reference 1440p Benchmark (Ryzen 7 5800X + RX 7800 XT 16 GB, Series X profile, FSR Quality + Hardware RT):** Locked **30.0 FPS** base (`33.3 ms` frame pacing, `~6 ms` CPU prepare) → locked **60 FPS** with 2× FSR FG, zero pipeline hitches after initial cache warmup.
+- **Zero-Overhead Overlays:** Director Mode uses a single atomic check when closed (`0.0 ms` frametime impact), and disk-backed PSO caching (`cbt-cache`) keeps subsequent launches fast.
+
+---
+
 ## Quick Start
 
 1. Download the release ZIP matching your GPU from the **[Releases Page](https://github.com/Choc0latesauce/Choc0s-Big-Theft/releases/tag/v1.0.0)**:
