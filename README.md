@@ -4,6 +4,8 @@
 
 <h1 align="center">Choc0's Big Theft (CBT)</h1>
 
+<h2 align="center">The Best of the Best</h2>
+
 <p align="center">
   <strong>Custom Windows x64 DirectX 12 Runtime, Launcher &amp; In-Game Director Mode for GTA VI (Xbox Series 1.0.2.1)</strong><br>
   <em>By choc0</em>
