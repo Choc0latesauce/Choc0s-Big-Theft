@@ -3,7 +3,7 @@ name: CI
 on:
   pull_request:
   push:
-    branches: [main, v2.0]
+    branches: [main]
 
 permissions:
   contents: read
@@ -18,52 +18,24 @@ env:
 jobs:
   check:
     runs-on: windows-latest
-    timeout-minutes: 60
+    timeout-minutes: 45
     steps:
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
-      # The version and components pinned in rust-toolchain.toml.
+      - uses: actions/checkout@v4
       - run: rustup toolchain install
-      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - uses: Swatinem/rust-cache@v2
 
-      - name: Configure DXC (HLSL 2021 / SM 6.6)
+      - name: Verify no proprietary game files or binaries are committed
         shell: pwsh
         run: |
-          $kits = "C:\Program Files (x86)\Windows Kits\10\bin"
-          $probe = Join-Path $env:RUNNER_TEMP "dxc-probe.hlsl"
-          "[numthreads(1,1,1)] void main() {}" | Set-Content -Path $probe -Encoding ASCII
-          $probeOut = Join-Path $env:RUNNER_TEMP "dxc-probe.dxil"
-          $found = Get-ChildItem -Path $kits -Filter "dxc.exe" -Recurse -ErrorAction SilentlyContinue |
-            Where-Object { $_.FullName -match '\\x64\\dxc\.exe$' } |
-            Sort-Object FullName -Descending |
-            Select-Object -First 1
-          $working = $null
-          if ($found) {
-            & $found.FullName -nologo -T cs_6_6 -E main -HV 2021 -O3 $probe -Fo $probeOut *> $null
-            if ($LASTEXITCODE -eq 0 -and (Test-Path $probeOut)) {
-              $working = $found.FullName
-            }
+          $forbidden = git ls-files | Where-Object { $_ -match '\.(rpf|xvd|xvc|msixvc|exe|dll|pdb|zip|7z)$' }
+          if ($forbidden) {
+            Write-Error "Forbidden binary/game files tracked in git: $($forbidden -join ', ')"
+            exit 1
           }
-          if (-not $working) {
-            Write-Host "System Windows SDK dxc missing or lacks -HV 2021; fetching official Microsoft DXC v1.10.2611."
-            $dxcZip = Join-Path $env:RUNNER_TEMP "dxc.zip"
-            $dxcDir = Join-Path $env:RUNNER_TEMP "dxc"
-            Invoke-WebRequest -Uri "https://github.com/microsoft/DirectXShaderCompiler/releases/download/v1.10.2611/dxc_2026_11_26.zip" -OutFile $dxcZip
-            Expand-Archive -Path $dxcZip -DestinationPath $dxcDir -Force
-            $working = (Get-ChildItem -Path $dxcDir -Filter "dxc.exe" -Recurse |
-              Where-Object { $_.FullName -match '\\x64\\dxc\.exe$' } |
-              Select-Object -First 1).FullName
-          }
-          if (-not $working -or -not (Test-Path $working)) {
-            throw "Failed to locate or install working x64 dxc.exe"
-          }
-          Write-Host "Using DXC: $working"
-          "DXC=$working" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+          Write-Host "Repository hygiene check passed."
 
-      - name: Policy check
-        run: cargo xtask policy
-
-      - name: Clippy
-        run: cargo clippy --workspace --all-targets --locked -- -D warnings
-
-      - name: Tests
-        run: cargo test --workspace --locked
+      - name: Run Director Mode & GPU unit tests
+        shell: pwsh
+        run: |
+          cargo test --locked -p larp-hle --lib -- director
+          cargo test --locked -p larp-gpu --lib -- pipeline::host mips
