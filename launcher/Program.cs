@@ -34,8 +34,8 @@ using Microsoft.Win32;
 [assembly: AssemblyCompany("choc0")]
 [assembly: AssemblyProduct("Choc0's Big Theft")]
 [assembly: AssemblyCopyright("Copyright (c) choc0")]
-[assembly: AssemblyVersion("1.1.0.0")]
-[assembly: AssemblyFileVersion("1.1.0.0")]
+[assembly: AssemblyVersion("1.1.1.0")]
+[assembly: AssemblyFileVersion("1.1.1.0")]
 
 namespace CbtLauncher
 {
@@ -63,7 +63,7 @@ namespace CbtLauncher
         [DataMember] public string DiscordDetails { get; set; }
         [DataMember] public string DiscordImageKey { get; set; }
 
-        public const string AppVersion = "v1.1.0";
+        public const string AppVersion = "v1.1.1";
         public const string DefaultDiscordAppId = "1582434484433981584";
 
         public static LauncherConfig CreateDefaults()

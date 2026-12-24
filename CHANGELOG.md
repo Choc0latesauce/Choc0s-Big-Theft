@@ -2,6 +2,11 @@
 
 All notable changes to **Choc0's Big Theft (CBT)** are documented here.
 
+## [v1.1.1] — 2026-12-24
+
+### Changed
+- **In-Game BuckMe Toast Restyle:** Redesigned the BuckMe payment toast to match GTA VI's native rounded dark-charcoal notification pill — circular `choc0` avatar with overlapping vibrant purple `b` badge, bold white sender name (`choc0`), and clean `$X,XXX` amount (without "Pending").
+
 ## [v1.1.0] — 2026-12-24
 
 ### Added

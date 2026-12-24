@@ -129,8 +129,56 @@ pub(crate) fn sample_toast(now: Instant) -> Option<(u64, BuckMeToast, f32)> {
     Some((version, toast.clone(), step as f32 / 32.0))
 }
 
-/// Paints a compact GTA VI BuckMe transfer toast notification into an RGBA
-/// buffer scaled for 1080p / 1440p / 4K, modulated by `opacity` in `[0.0, 1.0]`.
+/// Formats a positive currency amount as `$100,000` (matching GTA VI's BuckMe notification).
+pub fn format_currency_plain(amount: i64) -> String {
+    let abs = amount.unsigned_abs();
+    let digits = abs.to_string();
+    let mut grouped = String::with_capacity(digits.len() + digits.len() / 3);
+    for (idx, ch) in digits.chars().enumerate() {
+        if idx > 0 && (digits.len() - idx) % 3 == 0 {
+            grouped.push(',');
+        }
+        grouped.push(ch);
+    }
+    if amount < 0 {
+        format!("-${grouped}")
+    } else {
+        format!("${grouped}")
+    }
+}
+
+/// Blends an RGBA color `src` over `dst` in-place.
+#[inline]
+fn blend_over(buf: &mut [[u8; 4]], width: u32, height: u32, x: u32, y: u32, src: [u8; 4]) {
+    if x >= width || y >= height || src[3] == 0 {
+        return;
+    }
+    let idx = (y * width + x) as usize;
+    let dst = buf[idx];
+    let sa = src[3] as f32 / 255.0;
+    let da = dst[3] as f32 / 255.0;
+    let out_a = sa + da * (1.0 - sa);
+    if out_a <= 0.0 {
+        buf[idx] = [0, 0, 0, 0];
+        return;
+    }
+    let mix = |s: u8, d: u8| -> u8 {
+        (((s as f32 * sa) + (d as f32 * da * (1.0 - sa))) / out_a)
+            .round()
+            .clamp(0.0, 255.0) as u8
+    };
+    buf[idx] = [
+        mix(src[0], dst[0]),
+        mix(src[1], dst[1]),
+        mix(src[2], dst[2]),
+        (out_a * 255.0).round().clamp(0.0, 255.0) as u8,
+    ];
+}
+
+/// Paints a GTA VI in-game BuckMe payment notification pill (rounded dark
+/// charcoal card, circular sender avatar with overlapping purple `b` badge,
+/// bold sender name, and `$X,XXX` amount — no "Pending" suffix), modulated by
+/// `opacity` in `[0.0, 1.0]`.
 pub fn paint_toast(
     toast: &BuckMeToast,
     out_w: u32,
@@ -154,125 +202,134 @@ pub fn paint_toast(
     };
     let px = |v: u32| -> u32 { ((v as f32) * scale).round().max(1.0) as u32 };
 
-    let header = "BuckMe Transfer";
-    let sender_line = format!("From: {}", toast.sender);
-    let amount_line = format_currency_delta(toast.amount);
+    let sender_line = toast.sender.as_str();
+    let amount_line = format_currency_plain(toast.amount);
 
-    let header_scale = if scale >= 1.4 { 1.38f32 } else if scale >= 1.1 { 1.08f32 } else { 0.92f32 };
-    let sender_scale = if scale >= 1.4 { 1.18f32 } else if scale >= 1.1 { 0.94f32 } else { 0.80f32 };
-    let amount_scale = if scale >= 1.4 { 1.58f32 } else if scale >= 1.1 { 1.24f32 } else { 1.06f32 };
-    let badge_scale = if scale >= 1.4 { 1.45f32 } else if scale >= 1.1 { 1.14f32 } else { 0.98f32 };
+    let sender_scale = if scale >= 1.4 { 1.48f32 } else if scale >= 1.1 { 1.16f32 } else { 1.00f32 };
+    let amount_scale = if scale >= 1.4 { 1.32f32 } else if scale >= 1.1 { 1.04f32 } else { 0.90f32 };
+    let avatar_char_scale = if scale >= 1.4 { 1.50f32 } else if scale >= 1.1 { 1.18f32 } else { 1.02f32 };
+    let badge_b_scale = if scale >= 1.4 { 0.96f32 } else if scale >= 1.1 { 0.78f32 } else { 0.68f32 };
 
-    let bar_w = px(5);
-    let badge_w = px(48);
-    let badge_h = px(46);
-    let pad_x = px(14);
-    let pad_y = px(12);
+    let pad_l = px(10);
+    let pad_r = px(20);
+    let avatar_d = px(44);
     let gap_x = px(14);
+    let radius = px(12) as f32;
 
-    let max_text_w = text_width(header, header_scale)
-        .max(text_width(&sender_line, sender_scale))
+    let max_text_w = (text_width(sender_line, sender_scale) + 1)
         .max(text_width(&amount_line, amount_scale));
 
-    let min_w = px(304);
-    let content_w = bar_w + pad_x + badge_w + gap_x + max_text_w + pad_x;
+    let min_w = px(228);
+    let content_w = pad_l + avatar_d + gap_x + max_text_w + pad_r;
     let width = content_w.max(min_w).min(out_w.saturating_sub(32));
-    let height = px(88).min(out_h.saturating_sub(32));
+    let height = px(62).min(out_h.saturating_sub(32));
 
-    let mut buf = vec![[14u8, 14u8, 22u8, 230u8]; (width * height) as usize];
+    let mut buf = vec![[0u8; 4]; (width * height) as usize];
 
-    // Subtle 1px BuckMe purple-pink translucent border around the card
-    let border_col = [188, 86, 236, 110];
-    fill_rect(&mut buf, width, height, 0, 0, width, 1, border_col);
-    fill_rect(&mut buf, width, height, 0, height - 1, width, 1, border_col);
-    fill_rect(&mut buf, width, height, 0, 0, 1, height, border_col);
-    fill_rect(&mut buf, width, height, width - 1, 0, 1, height, border_col);
-
-    // Top 2px BuckMe purple-to-pink accent trim
-    let trim_h = px(2).min(height);
-    for y in 0..trim_h {
-        for x in 0..width {
-            let tx = x as f32 / width.max(1) as f32;
-            put_px(
-                &mut buf,
-                width,
-                x,
-                y,
-                [
-                    lerp_u8(152, 255, tx),
-                    lerp_u8(52, 59, tx),
-                    lerp_u8(255, 154, tx),
-                    250,
-                ],
-            );
-        }
-    }
-
-    // Left vertical BuckMe purple-to-pink accent bar
+    // 1. Rounded warm charcoal-dark translucent pill (matches GTA VI BuckMe HUD)
+    let w_f = width as f32;
+    let h_f = height as f32;
     for y in 0..height {
-        let ty = y as f32 / height.max(1) as f32;
-        let col = [
-            lerp_u8(148, 255, ty),
-            lerp_u8(50, 56, ty),
-            lerp_u8(255, 156, ty),
-            255,
-        ];
-        for x in 0..bar_w.min(width) {
-            put_px(&mut buf, width, x, y, col);
-        }
-    }
-
-    // Vibrant BuckMe [b] square badge
-    let badge_x = bar_w + pad_x;
-    let badge_y = height.saturating_sub(badge_h) / 2;
-    for dy in 0..badge_h {
-        let py = badge_y + dy;
-        if py >= height {
-            break;
-        }
-        let ty = dy as f32 / badge_h.max(1) as f32;
-        for dx in 0..badge_w {
-            let px_x = badge_x + dx;
-            if px_x >= width {
-                break;
+        for x in 0..width {
+            let fx = x as f32 + 0.5;
+            let fy = y as f32 + 0.5;
+            let dx = (radius - fx).max(0.0).max(fx - (w_f - radius));
+            let dy = (radius - fy).max(0.0).max(fy - (h_f - radius));
+            let dist = (dx * dx + dy * dy).sqrt() - radius;
+            if dist < 0.75 {
+                let cov = (0.75 - dist).clamp(0.0, 1.0);
+                let a = (224.0 * cov).round() as u8;
+                buf[(y * width + x) as usize] = [36, 33, 32, a];
             }
-            let tx = dx as f32 / badge_w.max(1) as f32;
-            let t = (tx * 0.55 + ty * 0.45).clamp(0.0, 1.0);
-            let is_edge = dx == 0 || dy == 0 || dx + 1 == badge_w || dy + 1 == badge_h;
-            let col = if is_edge {
-                [255, 168, 232, 220]
-            } else {
-                [
-                    lerp_u8(138, 255, t),
-                    lerp_u8(46, 56, t),
-                    lerp_u8(255, 152, t),
-                    248,
-                ]
-            };
-            put_px(&mut buf, width, px_x, py, col);
         }
     }
-    let badge_label = "[b]";
-    let bl_w = text_width(badge_label, badge_scale);
-    let bl_h = glyph_h(badge_scale);
-    let bl_x = badge_x + badge_w.saturating_sub(bl_w) / 2;
-    let bl_y = badge_y + badge_h.saturating_sub(bl_h) / 2;
-    draw_text(&mut buf, width, height, bl_x + 1, bl_y + 1, badge_label, badge_scale, [24, 8, 36, 200]);
-    draw_text(&mut buf, width, height, bl_x, bl_y, badge_label, badge_scale, [255, 255, 255, 255]);
 
-    // Right-hand text stack: Header, Sender, Amount
-    let text_x = badge_x + badge_w + gap_x;
-    let y_header = pad_y;
-    let y_sender = y_header + glyph_h(header_scale) + px(5);
-    let y_amount = y_sender + glyph_h(sender_scale) + px(6);
+    // 2. Circular contact avatar on the left
+    let av_r = avatar_d as f32 * 0.5;
+    let av_cx = pad_l as f32 + av_r;
+    let av_cy = h_f * 0.5;
+    let av_x0 = (av_cx - av_r - 1.0).max(0.0) as u32;
+    let av_x1 = ((av_cx + av_r + 1.0).ceil() as u32).min(width);
+    let av_y0 = (av_cy - av_r - 1.0).max(0.0) as u32;
+    let av_y1 = ((av_cy + av_r + 1.0).ceil() as u32).min(height);
+    for y in av_y0..av_y1 {
+        for x in av_x0..av_x1 {
+            let dx = (x as f32 + 0.5) - av_cx;
+            let dy = (y as f32 + 0.5) - av_cy;
+            let dist = (dx * dx + dy * dy).sqrt();
+            if dist < av_r + 0.75 {
+                let cov = (av_r + 0.75 - dist).clamp(0.0, 1.0);
+                // Warm Leonida portrait gradient inside circular avatar
+                let u = ((dx / av_r) * 0.5 + 0.5).clamp(0.0, 1.0);
+                let v = ((dy / av_r) * 0.5 + 0.5).clamp(0.0, 1.0);
+                let t = (u * 0.45 + v * 0.55).clamp(0.0, 1.0);
+                let r = lerp_u8(216, 86, t);
+                let g = lerp_u8(64, 34, t);
+                let b = lerp_u8(98, 128, t);
+                let a = (255.0 * cov).round() as u8;
+                blend_over(&mut buf, width, height, x, y, [r, g, b, a]);
+            }
+        }
+    }
+    // Stylized monogram inside avatar ("c0" or first char)
+    let mono = if sender_line.eq_ignore_ascii_case("choc0") {
+        "c0"
+    } else {
+        &sender_line[..sender_line.len().min(1)]
+    };
+    let mw = text_width(mono, avatar_char_scale);
+    let mh = glyph_h(avatar_char_scale);
+    let mx = (av_cx - mw as f32 * 0.5).round().max(0.0) as u32;
+    let my = (av_cy - mh as f32 * 0.5).round().max(0.0) as u32;
+    draw_text(&mut buf, width, height, mx + 1, my + 1, mono, avatar_char_scale, [20, 8, 28, 190]);
+    draw_text(&mut buf, width, height, mx, my, mono, avatar_char_scale, [255, 250, 252, 255]);
 
-    draw_text(&mut buf, width, height, text_x + 1, y_header + 1, header, header_scale, [10, 6, 18, 200]);
-    draw_text(&mut buf, width, height, text_x, y_header, header, header_scale, [248, 246, 255, 255]);
+    // 3. Overlapping vibrant BuckMe purple circular badge with bold white 'b'
+    let b_r = px(10) as f32;
+    let b_cx = av_cx + av_r * 0.66;
+    let b_cy = av_cy + av_r * 0.62;
+    let bx0 = (b_cx - b_r - 1.0).max(0.0) as u32;
+    let bx1 = ((b_cx + b_r + 1.0).ceil() as u32).min(width);
+    let by0 = (b_cy - b_r - 1.0).max(0.0) as u32;
+    let by1 = ((b_cy + b_r + 1.0).ceil() as u32).min(height);
+    for y in by0..by1 {
+        for x in bx0..bx1 {
+            let dx = (x as f32 + 0.5) - b_cx;
+            let dy = (y as f32 + 0.5) - b_cy;
+            let dist = (dx * dx + dy * dy).sqrt();
+            if dist < b_r + 0.75 {
+                let cov = (b_r + 0.75 - dist).clamp(0.0, 1.0);
+                let a = (255.0 * cov).round() as u8;
+                // Vibrant BuckMe purple (#8E2AF6)
+                blend_over(&mut buf, width, height, x, y, [142, 42, 246, a]);
+            }
+        }
+    }
+    let bw = text_width("b", badge_b_scale);
+    let bh = glyph_h(badge_b_scale);
+    let b_tx = (b_cx - bw as f32 * 0.5).round().max(0.0) as u32;
+    let b_ty = (b_cy - bh as f32 * 0.5).round().max(0.0) as u32;
+    // Double-stamp 1px horizontally for crisp bold lowercase 'b'
+    draw_text(&mut buf, width, height, b_tx, b_ty, "b", badge_b_scale, [255, 255, 255, 255]);
+    draw_text(&mut buf, width, height, b_tx + 1, b_ty, "b", badge_b_scale, [255, 255, 255, 255]);
 
-    draw_text(&mut buf, width, height, text_x, y_sender, &sender_line, sender_scale, [218, 174, 255, 245]);
+    // 4. Right-hand 2-line stack: bold white sender name + soft off-white "$X,XXX"
+    let text_x = pad_l + avatar_d + gap_x;
+    let sh = glyph_h(sender_scale);
+    let ah = glyph_h(amount_scale);
+    let line_gap = px(6);
+    let stack_h = sh + line_gap + ah;
+    let y_sender = height.saturating_sub(stack_h) / 2;
+    let y_amount = y_sender + sh + line_gap;
 
-    draw_text(&mut buf, width, height, text_x + 1, y_amount + 1, &amount_line, amount_scale, [6, 20, 18, 210]);
-    draw_text(&mut buf, width, height, text_x, y_amount, &amount_line, amount_scale, [68, 246, 198, 255]);
+    // Bold sender ("choc0")
+    draw_text(&mut buf, width, height, text_x + 1, y_sender + 1, sender_line, sender_scale, [12, 10, 12, 160]);
+    draw_text(&mut buf, width, height, text_x, y_sender, sender_line, sender_scale, [255, 255, 255, 255]);
+    draw_text(&mut buf, width, height, text_x + 1, y_sender, sender_line, sender_scale, [255, 255, 255, 255]);
+
+    // Clean amount ("$100,000" — no "Pending")
+    draw_text(&mut buf, width, height, text_x + 1, y_amount + 1, &amount_line, amount_scale, [12, 10, 12, 150]);
+    draw_text(&mut buf, width, height, text_x, y_amount, &amount_line, amount_scale, [216, 214, 218, 245]);
 
     // Apply lifecycle fade opacity across all pixels.
     if opacity < 1.0 {
