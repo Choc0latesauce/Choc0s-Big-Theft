@@ -87,6 +87,10 @@ enum ScriptAction {
     GiveAllWeapons,
     SetNoReload(bool),
     SpawnVehicle(usize),
+    UnlockNoKey,
+    RemoveTracker,
+    RefuelVehicle,
+    SetInfiniteFuel(bool),
     RepairVehicle,
     SetVehicleGod(bool),
     BoostVehicle,
@@ -151,6 +155,7 @@ struct CheatToggles {
     explosive_melee: bool,
     vehicle_idx: usize,
     vehicle_god: bool,
+    infinite_fuel: bool,
     weather_idx: usize,
     time_hour: u32,
     freeze_time: bool,
@@ -191,6 +196,7 @@ impl CheatToggles {
             || self.explosive_ammo
             || self.explosive_melee
             || self.vehicle_god
+            || self.infinite_fuel
             || self.freeze_time
             || self.moon_gravity
     }
@@ -242,7 +248,7 @@ impl DirectorState {
             Page::Wanted => 3,
             Page::Money => 7,
             Page::Weapons => 5,
-            Page::Vehicles => 5,
+            Page::Vehicles => 9,
             Page::World => 6,
             Page::Teleport => 6,
             Page::Scanner => 3,
@@ -295,11 +301,15 @@ impl DirectorState {
             (Page::Weapons, 3) => "Enables explosive bullet impacts via player frame flags.",
             (Page::Weapons, 4) => "Enables explosive melee strikes via player frame flags.",
 
-            (Page::Vehicles, 0) => "Left/Right picks model, Enter/A spawns (requires native spawn hook).",
-            (Page::Vehicles, 1) => "Restores current vehicle engine and body health to 100%.",
-            (Page::Vehicles, 2) => "Makes the currently occupied vehicle immune to damage.",
-            (Page::Vehicles, 3) => "Applies an instant forward velocity boost to your vehicle.",
-            (Page::Vehicles, 4) => "Levels vehicle roll/pitch to flip an overturned car upright.",
+            (Page::Vehicles, 0) => "Left/Right picks model, Enter/A spawns (auto-unlocked & tracker-free).",
+            (Page::Vehicles, 1) => "Unlocks doors & clears Key Cloner immobilizer so any car starts instantly.",
+            (Page::Vehicles, 2) => "Strips basic, integrated, advanced & military trackers off your vehicle.",
+            (Page::Vehicles, 3) => "Instantly fills your current vehicle's fuel tank to 100%.",
+            (Page::Vehicles, 4) => "Locks fuel level at 100% in every vehicle you drive.",
+            (Page::Vehicles, 5) => "Restores current vehicle engine and body health to 100%.",
+            (Page::Vehicles, 6) => "Makes the currently occupied vehicle immune to damage.",
+            (Page::Vehicles, 7) => "Applies an instant forward velocity boost to your vehicle.",
+            (Page::Vehicles, 8) => "Levels vehicle roll/pitch to flip an overturned car upright.",
 
             (Page::World, 0) => "Left/Right chooses weather preset, Enter/A applies it.",
             (Page::World, 1) => "Left/Right adjusts hour (00:00-23:00), Enter/A applies.",
@@ -389,6 +399,10 @@ impl DirectorState {
                 let (model, _id) = VEHICLE_PRESETS[self.toggles.vehicle_idx % VEHICLE_PRESETS.len()];
                 vec![
                     ("Spawn Vehicle".into(), format!("< {model} >"), false, false),
+                    ("Unlock / Bypass Key Cloner".into(), native_tag.into(), false, false),
+                    ("Remove Vehicle Tracker".into(), native_tag.into(), false, false),
+                    ("Refuel Vehicle (100%)".into(), native_tag.into(), false, false),
+                    ("Infinite Fuel".into(), on_off(self.toggles.infinite_fuel), self.toggles.infinite_fuel, false),
                     ("Repair Current Vehicle".into(), native_tag.into(), false, false),
                     ("Vehicle God Mode".into(), on_off(self.toggles.vehicle_god), self.toggles.vehicle_god, false),
                     ("Boost / Super Speed".into(), native_tag.into(), false, false),
@@ -681,19 +695,36 @@ impl DirectorState {
                 }
             }
             (Page::Vehicles, 1) if dir == 0 => {
+                self.pending.push(ScriptAction::UnlockNoKey);
+                self.status = "Unlocking & bypassing Key Cloner...".into();
+            }
+            (Page::Vehicles, 2) if dir == 0 => {
+                self.pending.push(ScriptAction::RemoveTracker);
+                self.status = "Removing vehicle tracker...".into();
+            }
+            (Page::Vehicles, 3) if dir == 0 => {
+                self.pending.push(ScriptAction::RefuelVehicle);
+                self.status = "Refueling current vehicle...".into();
+            }
+            (Page::Vehicles, 4) => {
+                self.toggles.infinite_fuel = !self.toggles.infinite_fuel;
+                self.pending.push(ScriptAction::SetInfiniteFuel(self.toggles.infinite_fuel));
+                self.status = format!("Infinite Fuel: {}", if self.toggles.infinite_fuel { "ON" } else { "OFF" });
+            }
+            (Page::Vehicles, 5) if dir == 0 => {
                 self.pending.push(ScriptAction::RepairVehicle);
                 self.status = "Repairing current vehicle...".into();
             }
-            (Page::Vehicles, 2) => {
+            (Page::Vehicles, 6) => {
                 self.toggles.vehicle_god = !self.toggles.vehicle_god;
                 self.pending.push(ScriptAction::SetVehicleGod(self.toggles.vehicle_god));
                 self.status = format!("Vehicle God Mode: {}", if self.toggles.vehicle_god { "ON" } else { "OFF" });
             }
-            (Page::Vehicles, 3) if dir == 0 => {
+            (Page::Vehicles, 7) if dir == 0 => {
                 self.pending.push(ScriptAction::BoostVehicle);
                 self.status = "Boosting current vehicle...".into();
             }
-            (Page::Vehicles, 4) if dir == 0 => {
+            (Page::Vehicles, 8) if dir == 0 => {
                 self.pending.push(ScriptAction::FlipVehicle);
                 self.status = "Flipping vehicle upright...".into();
             }
@@ -901,6 +932,7 @@ pub(crate) fn run_script_tick() {
             s.toggles.inf_ammo,
             s.toggles.no_reload,
             s.toggles.vehicle_god,
+            s.toggles.infinite_fuel,
             s.toggles.traffic_idx,
             s.toggles.ped_idx,
             s.toggles.freeze_cash,
@@ -971,6 +1003,35 @@ pub(crate) fn run_script_tick() {
                 let (label, model_id) = VEHICLE_PRESETS[idx % VEHICLE_PRESETS.len()];
                 match spawner::start_spawn_vehicle(ped, model_id, label) {
                     Ok(msg) | Err(msg) => status_update = Some(msg),
+                }
+            }
+            ScriptAction::UnlockNoKey => {
+                if let Some(veh) = natives::current_vehicle(ped) {
+                    let _ = natives::unlock_vehicle_no_key(veh);
+                    status_update = Some("Vehicle unlocked & Key Cloner bypassed!".into());
+                } else {
+                    status_update = Some("Get inside a vehicle first!".into());
+                }
+            }
+            ScriptAction::RemoveTracker => {
+                if let Some(veh) = natives::current_vehicle(ped) {
+                    let _ = natives::remove_vehicle_tracker(veh);
+                    status_update = Some("Vehicle trackers stripped!".into());
+                } else {
+                    status_update = Some("Get inside a vehicle first!".into());
+                }
+            }
+            ScriptAction::RefuelVehicle => {
+                if let Some(veh) = natives::current_vehicle(ped) {
+                    let _ = natives::refuel_vehicle(veh);
+                    status_update = Some("Vehicle refueled to 100%!".into());
+                } else {
+                    status_update = Some("Get inside a vehicle first!".into());
+                }
+            }
+            ScriptAction::SetInfiniteFuel(on) => {
+                if let Some(veh) = natives::current_vehicle(ped) {
+                    let _ = natives::set_infinite_fuel(veh, on);
                 }
             }
             ScriptAction::RepairVehicle => {
@@ -1075,7 +1136,7 @@ pub(crate) fn run_script_tick() {
     }
 
     // Enforce continuous per-frame native cheats.
-    let (god, stamina, no_ragdoll, never_wanted, inf_ammo, no_reload, veh_god, traffic_idx, ped_idx, auto_refill_wallet) = toggles;
+    let (god, stamina, no_ragdoll, never_wanted, inf_ammo, no_reload, veh_god, inf_fuel, traffic_idx, ped_idx, auto_refill_wallet) = toggles;
     if god {
         let _ = natives::set_entity_invincible(ped, true);
     }
@@ -1097,6 +1158,11 @@ pub(crate) fn run_script_tick() {
     if veh_god {
         if let Some(veh) = natives::current_vehicle(ped) {
             let _ = natives::set_entity_invincible(veh, true);
+        }
+    }
+    if inf_fuel {
+        if let Some(veh) = natives::current_vehicle(ped) {
+            let _ = natives::set_infinite_fuel(veh, true);
         }
     }
     if traffic_idx != 2 {

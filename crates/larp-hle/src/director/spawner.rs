@@ -275,9 +275,26 @@ pub fn start_give_all_weapons(ped: Entity) -> Result<String, String> {
     }
 }
 
+static UNLOCK_WATCH: Mutex<Vec<(Entity, u32)>> = Mutex::new(Vec::new());
+
 /// Polls all in-flight pinned tasks once per script frame, unpinning completed
 /// ones, warping into newly spawned vehicles, and filling ammo on new weapons.
 pub fn poll_tasks() -> Option<String> {
+    // Re-apply No-Key unlock & tracker removal 1s and 4s after spawn in case
+    // the game re-arms the immobilizer on the vehicle's first frames.
+    if let Ok(mut watch) = UNLOCK_WATCH.lock() {
+        watch.retain_mut(|(veh, frames)| {
+            if *frames == 0 {
+                let _ = natives::unlock_vehicle_no_key(*veh);
+                let _ = natives::remove_vehicle_tracker(*veh);
+                false
+            } else {
+                *frames -= 1;
+                true
+            }
+        });
+    }
+
     let mut guard = TASKS.lock().unwrap_or_else(|e| e.into_inner());
     if guard.is_empty() {
         return None;
@@ -317,13 +334,20 @@ pub fn poll_tasks() -> Option<String> {
             let finished = guard.remove(i);
             match (finished.kind, res) {
                 (TaskKind::Vehicle { label, warp_ped }, Ok(veh)) if veh.valid() => {
+                    // Unlock doors, clear Key Cloner immobilizer bits, and strip trackers.
+                    let _ = natives::unlock_vehicle_no_key(veh);
+                    let _ = natives::remove_vehicle_tracker(veh);
+                    if let Ok(mut watch) = UNLOCK_WATCH.lock() {
+                        watch.push((veh, 30));
+                        watch.push((veh, 120));
+                    }
                     // Warp player directly into driver seat (-1).
                     let _ = natives::invoke_raw(
                         N_SET_PED_INTO_VEHICLE,
                         &mut [warp_ped.a, warp_ped.b, veh.a, veh.b, (-1i32) as u32 as u64],
                         &mut [],
                     );
-                    status = Some(format!("Spawned {label}!"));
+                    status = Some(format!("Spawned {label} (unlocked & tracker-free)!"));
                 }
                 (TaskKind::Vehicle { label, .. }, _) => {
                     status = Some(format!("Spawn {label} refused by engine"));

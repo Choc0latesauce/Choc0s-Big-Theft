@@ -144,6 +144,22 @@ const N_SET_VEHICLE_FIXED: u64 = 0x562E51A9867EED7D;
 const N_SET_VEHICLE_ENGINE_HEALTH: u64 = 0x74B9AB107423A466;
 const N_SET_VEHICLE_FORWARD_SPEED: u64 = 0x60ED09180606D50B;
 const N_SET_VEHICLE_ON_GROUND_PROPERLY: u64 = 0xFE1F80AD8D9CCCDA;
+const N_SET_VEHICLE_DOORS_LOCKED: u64 = 0xF8A2AA2669087595;
+const N_SET_VEHICLE_IMMOBILIZER_A: u64 = 0xE0EF4FFB6A7C23C7;
+const N_SET_VEHICLE_IMMOBILIZER_B: u64 = 0xEF7185CF3B34C7C6;
+const N_REMOVE_VEHICLE_MOD_ITEM: u64 = 0xBAF45734DD937C4E;
+const N_SET_PETROL_LEVEL_FRACTION: u64 = 0x27AF2B2CB362AC7B;
+const N_SET_MIN_PETROL_LEVEL_FRACTION: u64 = 0x6B5AE56CDDA2D72A;
+
+/// Verified GTA VI 1.0.2.1 vehicle tracker part & slot hashes:
+/// `basic_tracker`, `integrated_tracker`, `advanced_tracker`, `military_tracker`, `tracker`.
+const TRACKER_HASHES: [u32; 5] = [
+    0x8BC8_BE8D,
+    0x3A40_2C7E,
+    0xBCD8_A25F,
+    0x6CFD_DD3E,
+    0x8C57_0222,
+];
 const N_SET_WEATHER_TYPE: u64 = 0x01F6A4A5A6E8B0E5;
 const N_SET_CLOCK_TIME: u64 = 0x04D21127C5AD3A60;
 const N_PAUSE_CLOCK: u64 = 0x6D40C881B2E5A6F3;
@@ -723,6 +739,56 @@ pub fn boost_vehicle(veh: Entity, speed_mps: f32) -> bool {
 pub fn flip_vehicle(veh: Entity) -> bool {
     let mut ret = [0u64; 1];
     veh.valid() && invoke(N_SET_VEHICLE_ON_GROUND_PROPERLY, &mut [veh.a, veh.b, 1, 0, 0], &mut ret)
+}
+
+/// Unlocks doors and clears both powertrain immobilizer/hotwire flags so any
+/// modern or spawned vehicle starts without needing the Key Cloner / Slim Jim.
+pub fn unlock_vehicle_no_key(veh: Entity) -> bool {
+    if !veh.valid() {
+        return false;
+    }
+    let ok1 = invoke(N_SET_VEHICLE_DOORS_LOCKED, &mut [veh.a, veh.b, 1], &mut []);
+    let ok2 = invoke(N_SET_VEHICLE_IMMOBILIZER_A, &mut [veh.a, veh.b, 0], &mut []);
+    let ok3 = invoke(N_SET_VEHICLE_IMMOBILIZER_B, &mut [veh.a, veh.b, 0], &mut []);
+    ok1 || ok2 || ok3
+}
+
+/// Strips all standard, integrated, advanced, and military trackers off `veh`.
+pub fn remove_vehicle_tracker(veh: Entity) -> bool {
+    if !veh.valid() {
+        return false;
+    }
+    let mut any = false;
+    for hash in TRACKER_HASHES {
+        any |= invoke(N_REMOVE_VEHICLE_MOD_ITEM, &mut [veh.a, veh.b, hash as u64], &mut []);
+    }
+    any
+}
+
+/// Fills `veh`'s fuel tank to 100%.
+pub fn refuel_vehicle(veh: Entity) -> bool {
+    veh.valid()
+        && invoke(
+            N_SET_PETROL_LEVEL_FRACTION,
+            &mut [veh.a, veh.b, 1.0f32.to_bits() as u64],
+            &mut [],
+        )
+}
+
+/// Locks `veh`'s minimum petrol fraction to 1.0 (Infinite Fuel) or restores 0.0.
+pub fn set_infinite_fuel(veh: Entity, on: bool) -> bool {
+    if !veh.valid() {
+        return false;
+    }
+    let frac = if on { 1.0f32 } else { 0.0f32 };
+    if on {
+        let _ = refuel_vehicle(veh);
+    }
+    invoke(
+        N_SET_MIN_PETROL_LEVEL_FRACTION,
+        &mut [veh.a, veh.b, frac.to_bits() as u64],
+        &mut [],
+    )
 }
 
 pub fn set_weather(weather_id: &str) -> bool {
