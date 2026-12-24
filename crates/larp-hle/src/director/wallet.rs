@@ -474,7 +474,9 @@ pub fn poll_pending(ped_ref: Entity, auto_refill_wallet: bool) -> Option<String>
                 let get_bank: BalanceFn = unsafe { std::mem::transmute(base + K_BANK_RVA) };
                 let now = unsafe { get_bank() };
                 if now > *before {
+                    let delta = now - *before;
                     *guard = None;
+                    larp_gpu::overlay::director::show_buckme_toast("choc0", delta);
                     return Some(format!("BuckMe Bank: ${now}!"));
                 }
                 if *frames_left == 0 {

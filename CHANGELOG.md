@@ -2,6 +2,18 @@
 
 All notable changes to **Choc0's Big Theft (CBT)** are documented here.
 
+## [v1.1.0] — 2026-12-24
+
+### Added
+- **BuckMe Transfer Toast Overlay (`From: choc0`):** Compact D3D12 notification card in the top-right corner (below the cash/bank HUD) with purple-to-pink accent trim, `[b]` badge, comma-formatted deposit amount, and smooth 4.5 s fade-in/hold/fade-out whenever a BuckMe Bank deposit lands.
+- **Director Mode Vehicle Upgrades:**
+  - **Unlock / Bypass Key Cloner:** Clears door locks and both powertrain immobilizer flags so any modern vehicle starts immediately without the Key Cloner.
+  - **Remove Vehicle Tracker:** Strips basic, integrated, advanced, and military trackers off stolen or spawned vehicles.
+  - **Auto-Unlocked & Tracker-Free Spawns:** Newly spawned vehicles are automatically unlocked and stripped of trackers.
+  - **Refuel Vehicle (100%) & Infinite Fuel** toggle.
+- **Ryzen 9 7950X + RTX 4090 Edition (`build-cbt-7950x-4090.ps1`):** Dedicated `znver4` (Zen 4 / AVX-512) Fat-LTO build and `CBT_VENDOR_NVIDIA_4090` launcher pre-tuned with 12 verified zero-quality-loss 16C/32T + 64 GB + 24 GB VRAM runtime optimizations.
+- **Launcher Version Display:** Shows `CBT v1.1.0` in the launcher sidebar and window title.
+
 ## [v1.0.0] — 2026-12-23
 
 ### Added

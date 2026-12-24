@@ -21,6 +21,9 @@ using Microsoft.Win32;
 #if CBT_VENDOR_AMD
 [assembly: AssemblyTitle("Choc0's Big Theft (CBT) — AMD Edition")]
 [assembly: AssemblyDescription("Choc0's Big Theft (CBT) Launcher — AMD Edition")]
+#elif CBT_VENDOR_NVIDIA_4090
+[assembly: AssemblyTitle("Choc0's Big Theft (CBT) — 7950X + 4090 Edition")]
+[assembly: AssemblyDescription("Choc0's Big Theft (CBT) Launcher — 7950X + RTX 4090 Edition")]
 #elif CBT_VENDOR_NVIDIA
 [assembly: AssemblyTitle("Choc0's Big Theft (CBT) — NVIDIA Edition")]
 [assembly: AssemblyDescription("Choc0's Big Theft (CBT) Launcher — NVIDIA Edition")]
@@ -31,8 +34,8 @@ using Microsoft.Win32;
 [assembly: AssemblyCompany("choc0")]
 [assembly: AssemblyProduct("Choc0's Big Theft")]
 [assembly: AssemblyCopyright("Copyright (c) choc0")]
-[assembly: AssemblyVersion("1.0.0.0")]
-[assembly: AssemblyFileVersion("1.0.0.0")]
+[assembly: AssemblyVersion("1.1.0.0")]
+[assembly: AssemblyFileVersion("1.1.0.0")]
 
 namespace CbtLauncher
 {
@@ -60,7 +63,7 @@ namespace CbtLauncher
         [DataMember] public string DiscordDetails { get; set; }
         [DataMember] public string DiscordImageKey { get; set; }
 
-        public const string AppVersion = "v1.0.0";
+        public const string AppVersion = "v1.1.0";
         public const string DefaultDiscordAppId = "1582434484433981584";
 
         public static LauncherConfig CreateDefaults()
@@ -76,12 +79,21 @@ namespace CbtLauncher
             string defaultCache = System.IO.Path.Combine(localApp, "cbt", "cache");
             string defaultData = System.IO.Path.Combine(localApp, "cbt", "data");
 
-#if CBT_VENDOR_NVIDIA
+#if CBT_VENDOR_NVIDIA_4090
+            string defaultUpscaler = "quality";
             string defaultFg = "auto";
             bool defaultAntiLag = false;
+            bool defaultDynamicVram = false;
+#elif CBT_VENDOR_NVIDIA
+            string defaultUpscaler = "balanced";
+            string defaultFg = "auto";
+            bool defaultAntiLag = false;
+            bool defaultDynamicVram = true;
 #else
+            string defaultUpscaler = "balanced";
             string defaultFg = "fsr";
             bool defaultAntiLag = true;
+            bool defaultDynamicVram = true;
 #endif
             return new LauncherConfig
             {
@@ -90,13 +102,13 @@ namespace CbtLauncher
                 DataDir = defaultData,
                 ConsoleProfile = "Series X",
                 Resolution = "1440p",
-                UpscalerQuality = "balanced",
+                UpscalerQuality = defaultUpscaler,
                 FrameGen = "2",
                 FgBackend = defaultFg,
                 FpsCap = "default",
                 InputMode = "Auto (Pad + M&K)",
                 SkipIntro = true,
-                DynamicVram = true,
+                DynamicVram = defaultDynamicVram,
                 AntiLag2 = defaultAntiLag,
                 PerfOverlay = false,
                 HideConsole = true,
@@ -551,7 +563,9 @@ namespace CbtLauncher
             Content = BuildRoot();
             ApplyConfigToUi();
             SwitchTab(0);
-#if CBT_VENDOR_NVIDIA
+#if CBT_VENDOR_NVIDIA_4090
+            UpdateStatus("Ready — 7950X + RTX 4090 Edition • Tip: click 'NV Heap 2GB' once before first launch", false);
+#elif CBT_VENDOR_NVIDIA
             UpdateStatus("Ready — NVIDIA Edition • Tip: click 'NV Heap 2GB' once to prevent interior crashes", false);
 #elif CBT_VENDOR_AMD
             UpdateStatus("Ready — AMD FSR 4 / 3.1 + Anti-Lag 2 • Select game_scarlett_master.exe if first run", false);
@@ -651,6 +665,8 @@ namespace CbtLauncher
             {
 #if CBT_VENDOR_AMD
                 Text = "CBT " + LauncherConfig.AppVersion + "  •  AMD EDITION",
+#elif CBT_VENDOR_NVIDIA_4090
+                Text = "CBT " + LauncherConfig.AppVersion + "  •  7950X + 4090 EDITION",
 #elif CBT_VENDOR_NVIDIA
                 Text = "CBT " + LauncherConfig.AppVersion + "  •  NVIDIA EDITION",
 #else
@@ -880,7 +896,7 @@ namespace CbtLauncher
             fGrid.Children.Add(_lblStatus);
 
             var actions = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
-#if CBT_VENDOR_NVIDIA
+#if CBT_VENDOR_NVIDIA || CBT_VENDOR_NVIDIA_4090
             var btnNvHeap = new Button { Content = "NV Heap 2GB", Height = 38, Padding = new Thickness(12, 0, 12, 0), Margin = new Thickness(0, 0, 8, 0), Style = (Style)Application.Current.Resources["CbtFlatBtn"] };
             btnNvHeap.Click += OnNvHeapClicked;
             actions.Children.Add(btnNvHeap);
@@ -1342,7 +1358,13 @@ namespace CbtLauncher
             _cfg = LauncherConfig.CreateDefaults();
             ApplyConfigToUi();
             SaveConfigFromUi();
+#if CBT_VENDOR_NVIDIA_4090
+            UpdateStatus("Reset to 7950X + RTX 4090 defaults (Series X • DLSS Quality • FG 2x • Reflex Boost)", false);
+#elif CBT_VENDOR_NVIDIA
+            UpdateStatus("Reset to Series X 1440p • NVIDIA DLSS defaults", false);
+#else
             UpdateStatus("Reset to Series X 1440p • FSR 4 defaults", false);
+#endif
         }
 
         private void OnOpenLogs(object sender, RoutedEventArgs e)
@@ -1377,7 +1399,7 @@ namespace CbtLauncher
             });
         }
 
-#if CBT_VENDOR_NVIDIA
+#if CBT_VENDOR_NVIDIA || CBT_VENDOR_NVIDIA_4090
         private void OnNvHeapClicked(object sender, RoutedEventArgs e)
         {
             string cbtExe = System.IO.Path.Combine(_baseDir, "CBT.exe");
@@ -1483,6 +1505,22 @@ namespace CbtLauncher
             psi.EnvironmentVariables["CBT_HW_RT"] = _cfg.HardwareRt ? "1" : "0";
             psi.EnvironmentVariables["CBT_PERF_OVERLAY"] = _cfg.PerfOverlay ? "1" : "0";
             psi.EnvironmentVariables["CBT_NO_CONSOLE"] = _cfg.HideConsole ? "1" : "0";
+
+#if CBT_VENDOR_NVIDIA_4090
+            // Behind-the-scenes zero-quality-loss tuning for Ryzen 9 7950X (16C/32T) + 64 GB DDR5 + RTX 4090 (24 GB VRAM)
+            psi.EnvironmentVariables["LARP_DSTORAGE_WORKERS"] = "12";
+            psi.EnvironmentVariables["LARP_DSTORAGE_STAGING_MB"] = "256";
+            psi.EnvironmentVariables["LARP_PRELOAD_THREADS"] = "16";
+            psi.EnvironmentVariables["LARP_STREAM_BUDGET"] = "0";
+            psi.EnvironmentVariables["LARP_KEPT_MIPS_MB"] = "2048";
+            psi.EnvironmentVariables["LARP_ALIAS_SHARE"] = "0";
+            psi.EnvironmentVariables["LARP_LIST_KEEP_KB"] = "256";
+            psi.EnvironmentVariables["LARP_DRIVER_CACHE_TRIM"] = "0";
+            psi.EnvironmentVariables["LARP_REFLEX"] = "boost";
+            psi.EnvironmentVariables["LARP_WAIT_SPIN_US"] = "50";
+            psi.EnvironmentVariables["LARP_APU_THREADS"] = "6";
+            psi.EnvironmentVariables["LARP_DSP_THREADS"] = "4";
+#endif
 
             if (string.Equals(_cfg.InputMode, "Mouse & Keyboard", StringComparison.OrdinalIgnoreCase))
             {

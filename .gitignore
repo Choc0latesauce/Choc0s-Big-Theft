@@ -9,6 +9,7 @@
 
 # Build output
 /target/
+/target-*/
 /release-v*/
 /tests/fixtures/*/target/
 

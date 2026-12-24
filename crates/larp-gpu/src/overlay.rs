@@ -90,17 +90,19 @@ pub struct Panel {
 
 /// A place a panel is drawn at, each with a panel of its own: the middle
 /// of the output (the menu's, [`show`]), its top left corner
-/// ([`show_in_corner`]), the middle of its top ([`show_at_top`]), and the
-/// Vice Director cheat menu docked top-left ([`show_director`]).
+/// ([`show_in_corner`]), the middle of its top ([`show_at_top`]), the
+/// Vice Director cheat menu docked top-left ([`show_director`]), and
+/// transient top-right toast notifications ([`show_toast`]).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Place {
     Middle = 0,
     Corner = 1,
     Top = 2,
     Director = 3,
+    Toast = 4,
 }
 
-const PLACES: [Place; 4] = [Place::Middle, Place::Corner, Place::Top, Place::Director];
+const PLACES: [Place; 5] = [Place::Middle, Place::Corner, Place::Top, Place::Director, Place::Toast];
 
 /// A place's panel: whether it shows, and the panel with its number (one
 /// more at each show, over all places).
@@ -121,7 +123,7 @@ enum Content {
     Painted(Painter),
 }
 
-static SLOTS: [Slot; 4] = [const { Slot { shown: AtomicBool::new(false), panel: Mutex::new(None) } }; 4];
+static SLOTS: [Slot; 5] = [const { Slot { shown: AtomicBool::new(false), panel: Mutex::new(None) } }; 5];
 /// Whether any panel shows: the one thing the present reads while none does.
 static SHOWN: AtomicBool = AtomicBool::new(false);
 /// Held while a place's flag and [`SHOWN`] change together, so that one
@@ -198,6 +200,23 @@ pub fn show_director(view: director::DirectorView) {
 /// Hides the Vice Director cheat menu from the next present on.
 pub fn hide_director() {
     take_away(Place::Director);
+}
+
+/// Marks the top-right BuckMe toast slot shown from the next present on.
+pub(crate) fn show_toast() {
+    let _changing = CHANGING.lock().unwrap_or_else(|e| e.into_inner());
+    SLOTS[Place::Toast as usize].shown.store(true, Ordering::Release);
+    SHOWN.store(true, Ordering::Release);
+}
+
+/// Clears the top-right toast slot once the active toast has expired, without
+/// racing a newly-triggered toast.
+pub(crate) fn hide_toast_if_inactive() {
+    let _changing = CHANGING.lock().unwrap_or_else(|e| e.into_inner());
+    if !director::toast_active() {
+        SLOTS[Place::Toast as usize].shown.store(false, Ordering::Release);
+        SHOWN.store(SLOTS.iter().any(|s| s.shown.load(Ordering::Acquire)), Ordering::Release);
+    }
 }
 
 /// Whether a panel is to be drawn.
@@ -901,7 +920,7 @@ mod copy {
         ((dpi as f32 / 96.0 * AT_96_DPI * stretch * 8.0).round() / 8.0).clamp(0.5, 4.0)
     }
 
-    static DRAWN: [Mutex<Option<Drawn>>; 4] = [const { Mutex::new(None) }; 4];
+    static DRAWN: [Mutex<Option<Drawn>>; 5] = [const { Mutex::new(None) }; 5];
 
     fn texel(format: DXGI_FORMAT) -> Option<Texel> {
         Some(match format {
@@ -955,23 +974,43 @@ mod copy {
         }
         let d = drawn.get_or_insert_with(|| Drawn { output, buffer: None, number: 0, inset: 0, blend: false });
         let (fx, fy) = (sq.0 as f32 / 4096.0, sq.1 as f32 / 4096.0);
-        let draw = |panel: &Panel| {
-            let (picture, inset) = match place {
-                Place::Middle => {
-                    let s = scale(panel, width, height);
-                    (s > 0).then_some(())?;
-                    (raster(panel, Look::menu(s)), 0)
-                }
-                Place::Corner | Place::Top | Place::Director => {
-                    let look = Look::corner(corner_scale(height));
-                    let (w, h) = size(panel, &look);
-                    (look.px(w + 2 * CORNER_INSET) <= width && look.px(h + 2 * CORNER_INSET) <= height).then_some(())?;
-                    (raster(panel, look), look.px(CORNER_INSET))
-                }
+        let next_picture = if place == Place::Toast {
+            let Some((version, toast, opacity)) = super::director::sample_toast(std::time::Instant::now()) else {
+                *drawn = None;
+                super::hide_toast_if_inactive();
+                return None;
             };
-            Some((squeeze(picture, fx, fy), inset))
+            if opacity <= 0.0 {
+                return None;
+            }
+            if d.number != version {
+                let (tw, th, pixels) = super::director::paint_toast(&toast, width, height, opacity)?;
+                let rgb = pixels.iter().map(|&[r, g, b, _]| [r, g, b]).collect();
+                let pic = super::Picture { width: tw, height: th, pixels: rgb, rgba: Some(pixels) };
+                Some((version, squeeze(pic, fx, fy), 0))
+            } else {
+                None
+            }
+        } else {
+            let draw = |panel: &Panel| {
+                let (picture, inset) = match place {
+                    Place::Middle => {
+                        let s = scale(panel, width, height);
+                        (s > 0).then_some(())?;
+                        (raster(panel, Look::menu(s)), 0)
+                    }
+                    Place::Corner | Place::Top | Place::Director | Place::Toast => {
+                        let look = Look::corner(corner_scale(height));
+                        let (w, h) = size(panel, &look);
+                        (look.px(w + 2 * CORNER_INSET) <= width && look.px(h + 2 * CORNER_INSET) <= height).then_some(())?;
+                        (raster(panel, look), look.px(CORNER_INSET))
+                    }
+                };
+                Some((squeeze(picture, fx, fy), inset))
+            };
+            picture(place, d.number, (width, height), (fx, fy), draw)
         };
-        if let Some((number, picture, inset)) = picture(place, d.number, (width, height), (fx, fy), draw) {
+        if let Some((number, picture, inset)) = next_picture {
             if let Some(rgba) = picture.rgba.as_ref().filter(|_| super::blend::ready(host, format)) {
                 let pitch = u64::from(picture.width) * 4;
                 let (resource, data) = host.upload_buffer(crate::hostmem::Pool::Upload, pitch * u64::from(picture.height))?;
@@ -1027,6 +1066,14 @@ mod copy {
             Place::Middle => ((width - f.Width) / 2, (height - f.Height) / 2),
             Place::Corner | Place::Director => (inset, inset),
             Place::Top => ((width - f.Width) / 2, inset),
+            Place::Toast => {
+                let right_inset = (height / 42).clamp(18, 44);
+                let top_y = ((height as f32) * (130.0 / 1080.0)).round() as u32;
+                (
+                    width.saturating_sub(f.Width.saturating_add(right_inset)),
+                    top_y.min(height.saturating_sub(f.Height)),
+                )
+            }
         };
         let from = D3D12_TEXTURE_COPY_LOCATION {
             // SAFETY: a borrowed pointer the location never releases.
@@ -1069,6 +1116,14 @@ mod copy {
                 d.inset.min(width.saturating_sub(f.Width)),
                 d.inset.min(height.saturating_sub(f.Height)),
             ),
+            Place::Toast => {
+                let right_inset = (height / 42).clamp(18, 44);
+                let top_y = ((height as f32) * (130.0 / 1080.0)).round() as u32;
+                (
+                    width.saturating_sub(f.Width.saturating_add(right_inset)),
+                    top_y.min(height.saturating_sub(f.Height)),
+                )
+            }
             _ => ((width - f.Width) / 2, (height - f.Height) / 2),
         };
         super::blend::draw(host, list, back, format, (width, height), buffer, f.RowPitch, at, (f.Width, f.Height))
