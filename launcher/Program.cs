@@ -60,6 +60,7 @@ namespace CbtLauncher
         [DataMember] public string DiscordDetails { get; set; }
         [DataMember] public string DiscordImageKey { get; set; }
 
+        public const string AppVersion = "v1.0.0";
         public const string DefaultDiscordAppId = "1582434484433981584";
 
         public static LauncherConfig CreateDefaults()
@@ -536,7 +537,7 @@ namespace CbtLauncher
             _configPath = System.IO.Path.Combine(_baseDir, "cbt-launcher.json");
             _cfg = LoadConfig();
 
-            Title = "Choc0's Big Theft";
+            Title = "Choc0's Big Theft " + LauncherConfig.AppVersion;
             Width = 820;
             Height = 560;
             WindowStartupLocation = WindowStartupLocation.CenterScreen;
@@ -649,11 +650,11 @@ namespace CbtLauncher
             brand.Children.Add(new TextBlock
             {
 #if CBT_VENDOR_AMD
-                Text = "CBT  •  AMD EDITION  •  CHOC0",
+                Text = "CBT " + LauncherConfig.AppVersion + "  •  AMD EDITION",
 #elif CBT_VENDOR_NVIDIA
-                Text = "CBT  •  NVIDIA EDITION  •  CHOC0",
+                Text = "CBT " + LauncherConfig.AppVersion + "  •  NVIDIA EDITION",
 #else
-                Text = "CBT  •  v1.0  •  BY CHOC0",
+                Text = "CBT " + LauncherConfig.AppVersion + "  •  BY CHOC0",
 #endif
                 FontFamily = new FontFamily("Consolas"),
                 FontSize = 10.5,
