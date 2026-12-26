@@ -9,6 +9,7 @@
 pub mod memory;
 pub mod natives;
 pub mod spawner;
+pub mod training;
 pub mod wallet;
 
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -908,6 +909,7 @@ pub unsafe fn install_natives(base: usize) {
     let size = with_state(|s| s.mem.image_size);
     spawner::init(base, size);
     wallet::init(base, size);
+    training::init(base);
     with_state(|s| {
         if natives::is_hooked() {
             let spawn_txt = if spawner::is_ready() { " + Spawner" } else { "" };
@@ -1129,8 +1131,13 @@ pub(crate) fn run_script_tick() {
                 }
             }
             ScriptAction::MaxAllAttributes => {
+                let chars = training::max_character_training(ped);
                 let count = natives::max_all_attributes(ped);
-                status_update = Some(format!("Maxed {count} player attributes to 100!"));
+                status_update = Some(if chars > 0 {
+                    format!("Maxed Strength/Cardio/Focus ({chars} leads) + {count} attributes!")
+                } else {
+                    format!("Maxed {count} player attributes to 100!")
+                });
             }
         }
     }

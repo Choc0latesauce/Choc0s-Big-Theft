@@ -703,7 +703,19 @@ pub fn prepare() -> Result<String, String> {
         )
     };
     // The model's folder, searched after the program's own.
-    let model = std::env::var("LARP_DLSS_PATH").ok().filter(|p| !p.trim().is_empty());
+    // Check explicit env vars first, then automatically fall back to `<exe_dir>\dlss`
+    // so portable NVIDIA bundles with `dlss\nvngx_dlss.dll` & `nvngx_dlssg.dll` work out of the box.
+    let model = std::env::var("LARP_DLSS_PATH")
+        .or_else(|_| std::env::var("CBT_DLSS_PATH"))
+        .ok()
+        .filter(|p| !p.trim().is_empty())
+        .or_else(|| {
+            std::env::current_exe()
+                .ok()
+                .and_then(|exe| exe.parent().map(|dir| dir.join("dlss")))
+                .filter(|dir| dir.is_dir())
+                .map(|dir| dir.to_string_lossy().into_owned())
+        });
     // Kept for the run: NGX may look in the folder after init returns.
     let paths: &'static [*const u16] = Box::leak(
         model.as_deref().map(|p| Box::leak(wide(p).into_boxed_slice()).as_ptr()).into_iter().collect(),

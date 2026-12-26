@@ -2,6 +2,12 @@
 
 All notable changes to **Choc0's Big Theft (CBT)** are documented here.
 
+## [v1.1.2] — 2026-12-26
+
+### Fixed
+- **NVIDIA DLSS Upscaler & DLSS Frame Generation:** `dlss.rs` now automatically detects `<exe_dir>\dlss\` when `LARP_DLSS_PATH` is unset, and `CBT-Launcher.exe` sets `LARP_DLSS_PATH` and `LARP_STREAMLINE_DIR` to `<baseDir>\dlss\` whenever present so `nvngx_dlss.dll` and `nvngx_dlssg.dll` load immediately on NVIDIA GPUs.
+- **Character Stats Maxing (Strength, Cardio & Focus):** `Max All Player Stats` now updates Jason's and Lucia's real `ScriptCharacterPhysique` training records (Strength, Cardio, Focus, body shape), syncs `STATS::STAT_ID` counters, and applies Muscle (`29`), Max Health (`30`), and Max Stamina (`31`) character rewards in addition to the 10 ped attributes.
+
 ## [v1.1.1] — 2026-12-24
 
 ### Changed

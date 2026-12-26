@@ -34,8 +34,8 @@ using Microsoft.Win32;
 [assembly: AssemblyCompany("choc0")]
 [assembly: AssemblyProduct("Choc0's Big Theft")]
 [assembly: AssemblyCopyright("Copyright (c) choc0")]
-[assembly: AssemblyVersion("1.1.1.0")]
-[assembly: AssemblyFileVersion("1.1.1.0")]
+[assembly: AssemblyVersion("1.1.2.0")]
+[assembly: AssemblyFileVersion("1.1.2.0")]
 
 namespace CbtLauncher
 {
@@ -63,7 +63,7 @@ namespace CbtLauncher
         [DataMember] public string DiscordDetails { get; set; }
         [DataMember] public string DiscordImageKey { get; set; }
 
-        public const string AppVersion = "v1.1.1";
+        public const string AppVersion = "v1.1.2";
         public const string DefaultDiscordAppId = "1582434484433981584";
 
         public static LauncherConfig CreateDefaults()
@@ -1498,6 +1498,13 @@ namespace CbtLauncher
                 psi.EnvironmentVariables["CBT_DATA_DIR"] = _cfg.DataDir;
             if (!string.IsNullOrWhiteSpace(_cfg.CacheDir))
                 psi.EnvironmentVariables["CBT_CACHE_DIR"] = _cfg.CacheDir;
+
+            string dlssDir = System.IO.Path.Combine(_baseDir, "dlss");
+            if (Directory.Exists(dlssDir))
+            {
+                psi.EnvironmentVariables["LARP_DLSS_PATH"] = dlssDir;
+                psi.EnvironmentVariables["LARP_STREAMLINE_DIR"] = dlssDir;
+            }
 
             psi.EnvironmentVariables["CBT_SKIP_INTRO"] = _cfg.SkipIntro ? "1" : "0";
             psi.EnvironmentVariables["CBT_DYNAMIC_VRAM"] = _cfg.DynamicVram ? "1" : "0";
